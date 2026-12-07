@@ -1,9 +1,15 @@
+import json
 import plistlib
+import subprocess
+from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
+from conftest import FakeNotifier
 
 from ticketbot import service
 from ticketbot.__main__ import build_parser
+from ticketbot.timeutil import now_utc
 
 
 def test_daily_plist_checks_every_five_minutes_and_lets_program_decide(tmp_path):
@@ -72,14 +78,67 @@ def test_install_does_not_overwrite_a_different_file(tmp_path, monkeypatch):
     assert plist.read_text(encoding="utf-8") == "别人的内容"
 
 
-def test_uninstall_keeps_file_when_trash_fails(tmp_path, monkeypatch):
+@pytest.fixture
+def uninstall_env(tmp_path, monkeypatch, config_dir):
+    """卸载用的临时环境：配置文件、运行记录、锁、ntfy 都换成临时的，不碰真的。"""
     plist = tmp_path / "local.ticketbot.plist"
     plist.write_text("x", encoding="utf-8")
+    state_file = tmp_path / "state.json"
+    notifier = FakeNotifier()
     monkeypatch.setattr(service, "PLIST_PATH", plist)
-    monkeypatch.setattr(service, "TRASH", str(tmp_path / "没有这个程序"))
+    monkeypatch.setattr(service, "STATE_FILE", state_file)
+    monkeypatch.setattr(service, "LOCK_FILE", tmp_path / "ticketbot.lock")
+    monkeypatch.setattr(service, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(service, "Notifier", lambda server, topic: notifier)
     monkeypatch.setattr(service, "_info", lambda: None)
+    return SimpleNamespace(plist=plist, state_file=state_file, notifier=notifier)
+
+
+def fake_trash(monkeypatch) -> list[list[str]]:
+    calls: list[list[str]] = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(service.subprocess, "run", run)
+    return calls
+
+
+def test_uninstall_keeps_file_when_trash_fails(uninstall_env, tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "TRASH", str(tmp_path / "没有这个程序"))
     assert service.uninstall() == 1
-    assert plist.exists()
+    assert uninstall_env.plist.exists()
+
+
+def test_uninstall_cancels_pending_bookings_first(uninstall_env, monkeypatch):
+    later = (now_utc() + timedelta(days=1)).isoformat()
+    earlier = (now_utc() - timedelta(hours=2)).isoformat()
+    uninstall_env.state_file.write_text(json.dumps({
+        "sent": {"r|later": later, "r|earlier": earlier},
+        "booked": {"tblater": {"key": "r|later", "fire_at": later, "title": "明天的"},
+                   "tbearlier": {"key": "r|earlier", "fire_at": earlier, "title": "已经推送了"}},
+    }), encoding="utf-8")
+    trashed = fake_trash(monkeypatch)
+    assert service.uninstall() == 0
+    assert uninstall_env.notifier.cancelled == ["tblater"]
+    data = json.loads(uninstall_env.state_file.read_text(encoding="utf-8"))
+    assert set(data["booked"]) == {"tbearlier"}
+    assert "r|later" not in data["sent"]
+    assert trashed == [[service.TRASH, str(uninstall_env.plist)]]
+
+
+def test_uninstall_keeps_service_file_when_cancel_fails(uninstall_env, monkeypatch):
+    later = (now_utc() + timedelta(days=1)).isoformat()
+    uninstall_env.state_file.write_text(json.dumps({
+        "booked": {"tblater": {"key": "r|later", "fire_at": later, "title": "明天的"}},
+    }), encoding="utf-8")
+    uninstall_env.notifier.fail_times = 99
+    trashed = fake_trash(monkeypatch)
+    assert service.uninstall() == 1
+    assert trashed == []
+    assert uninstall_env.plist.exists()
+    assert "tblater" in json.loads(uninstall_env.state_file.read_text(encoding="utf-8"))["booked"]
 
 
 def test_install_refuses_to_replace_other_mode(tmp_path, monkeypatch):

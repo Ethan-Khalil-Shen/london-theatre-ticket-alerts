@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from conftest import FakeFetcher, FakeNotifier
 
-from ticketbot.engine import ERROR_ALERT_AFTER, Engine
+from ticketbot.engine import ERROR_ALERT_AFTER, Engine, cancel_bookings
 from ticketbot.state import State
 from ticketbot.watchers import FetchResult
 
@@ -126,3 +126,27 @@ def test_broken_config_keeps_old_and_alerts_once(config_dir, tmp_path):
     engine.tick(utc(2026, 12, 4, 9, 0, 20))
     assert [s["title"] for s in notifier.sent] == ["配置文件有错"]
     assert engine.config.reminders[0].id == "rush"  # 旧配置还在用
+
+
+def test_cancel_bookings_only_touches_future_ones():
+    now = utc(2026, 12, 7, 19, 0)
+    state = State(None)
+    booked = state.bookings()
+    booked["tbpast"] = {"key": "r|past", "fire_at": (now - timedelta(hours=1)).isoformat()}
+    booked["tbsoon"] = {"key": "r|soon", "fire_at": (now + timedelta(seconds=30)).isoformat()}
+    booked["tblater"] = {"key": "r|later", "fire_at": (now + timedelta(days=1)).isoformat()}
+    state.mark_sent("r|later", now)
+    notifier = FakeNotifier()
+    assert cancel_bookings(state, notifier, now) == (1, 0)
+    assert notifier.cancelled == ["tblater"]
+    assert set(booked) == {"tbpast", "tbsoon"}  # 已经推送的、马上就推送的撤不回来，不动
+    assert not state.was_sent("r|later")  # 以后改用一直运行的版本，到时间会直接推送
+
+
+def test_cancel_bookings_keeps_the_ones_that_failed():
+    now = utc(2026, 12, 7, 19, 0)
+    state = State(None)
+    state.bookings()["tblater"] = {"key": "r|later", "fire_at": (now + timedelta(days=1)).isoformat()}
+    state.mark_sent("r|later", now)
+    assert cancel_bookings(state, FakeNotifier(fail_times=1), now) == (0, 1)
+    assert "tblater" in state.bookings() and state.was_sent("r|later")

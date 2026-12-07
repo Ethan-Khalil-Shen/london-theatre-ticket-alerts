@@ -51,7 +51,7 @@
 - 开着盖子时屏幕自己熄灭没关系：`./run.sh` 和一直运行的后台服务运行期间，都会阻止 Mac 因为闲置而睡眠（用电池时会多耗一点电）。
 - 例外：插着电、接着外接显示器（和键盘鼠标）时，合盖不会睡眠。
 
-要 24 小时盯着，放到一直开着的 Windows 电脑上最合适（见下面「在新电脑上安装」）。
+要 24 小时盯着，放到一直开着的 Windows 电脑上最合适（见下面「在新电脑上安装」）。2026-12-07 起就是这样运行的。
 
 ## 后台服务（关掉终端也能跑）
 
@@ -73,12 +73,13 @@
 ./run.sh service stop               # 暂停（下次登录 Mac，或者运行 start 时再开始）
 ./run.sh service start              # 开始
 ./run.sh service restart            # 重新启动（只对一直运行的版本有用）
-./run.sh service uninstall          # 卸载：停止，并把配置文件移到废纸篓
+./run.sh service uninstall          # 卸载：停止，撤销 ntfy 上还没推送的预约，再把配置文件移到废纸篓
 ./run.sh daily                      # 马上运行一次每天的检查
 ./run.sh daily --dry-run            # 试跑：看会预约哪些提醒，不推送、不预约、不改运行记录
 ```
 
-- 现在（2026-12-07 起）装的是每天定时运行的版本。要换成一直运行：先 `./run.sh service uninstall`（配置文件移到废纸篓），再 `./run.sh service install --always`。
+- 2026-12-07 起程序改在 Windows 电脑上一直运行，这台 Mac 上的后台服务已经卸载。Mac 要接手时再装回来，但别和 Windows 同时开，不然每条提醒会推送两遍。
+- 要从一个版本换成另一个：先 `./run.sh service uninstall`（撤销 ntfy 上还没推送的预约，配置文件移到废纸篓），再 `./run.sh service install` 或 `./run.sh service install --always`。
 - 运行时间在 `config/settings.toml` 的 `daily_time` 里改（英国时间，比如 `"21:30"`）。后台服务每 5 分钟看一次时间到没到（没到的话 0.1 秒就退出），所以 Mac 换了时区也按英国时间；Mac 睡着错过了，醒来后几分钟内补跑；登录 Mac 时也会看一次。
 - 某一步没成功（比如断网），一小时后会自动再试。
 - 配置文件写错了，这次不运行，几分钟内推送「配置文件有错」；没改好的话，到了每天的运行时间再推一次。
@@ -184,15 +185,16 @@ cd london-theatre-ticket-alerts
 
 ### Windows（一直开着的电脑）
 
-程序是用 Python 写的，Windows 上也能跑，用一直运行的版本最合适：网页可以按 `interval_minutes` 勤快地查。Windows 版的一键安装脚本还没写，下面是手动步骤，在 PowerShell 里运行。**这些步骤还没在 Windows 上实际跑过**，装好以后一定要做第 4 步的检查。
+程序是用 Python 写的，Windows 上也能跑，用一直运行的版本最合适：网页可以按 `interval_minutes` 勤快地查。Windows 版的一键安装脚本还没写，下面是手动步骤，在 PowerShell 里运行。2026-12-07 已经在一台 Windows 11 电脑上照这些步骤装好并验证过：测试全部通过，程序崩溃后开机任务会自动把它重开。
 
 1. 装 git 和 uv（uv 用来装 Python 和程序要用的库；已经装了就跳过），装完关掉 PowerShell 再开一个：
    ```powershell
    winget install --id Git.Git -e
    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
    ```
-2. 下载程序：
+2. 下载程序到用户文件夹（不要放在 OneDrive 同步的「文档」「桌面」里）：
    ```powershell
+   cd $env:USERPROFILE
    git clone https://github.com/Ethan-Khalil-Shen/london-theatre-ticket-alerts.git
    cd london-theatre-ticket-alerts
    ```
@@ -208,15 +210,37 @@ cd london-theatre-ticket-alerts
    uv run python -m pytest
    uv run python -m ticketbot test-notify
    ```
-5. 试着运行一直运行的版本（关掉窗口就停）：
+5. 开机自动运行：用「以管理员身份运行」的 PowerShell，在程序文件夹里运行下面这段，注册计划任务 `LondonTicketAlerts` 并启动。手机收到「抢票助手已启动」，就是在运行了。
    ```powershell
-   uv run python -m ticketbot run
+   $repo = (Get-Location).Path
+   $py = Join-Path $repo '.venv\Scripts\python.exe'
+   $action = New-ScheduledTaskAction -Execute ('"' + $py + '"') -Argument '-m ticketbot run' -WorkingDirectory $repo
+   $triggers = @(
+     New-ScheduledTaskTrigger -AtStartup
+     New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
+   )
+   $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType S4U -RunLevel Limited
+   $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+   Register-ScheduledTask -TaskName LondonTicketAlerts -Action $action -Trigger $triggers -Principal $principal -Settings $settings
+   Start-ScheduledTask -TaskName LondonTicketAlerts
    ```
-6. 开机自动运行：打开「任务计划程序」→「创建任务」：
-   - 常规：选「不管用户是否登录都要运行」；
-   - 触发器：「启动时」；
-   - 操作：「启动程序」。程序填 uv 的完整路径（在 PowerShell 里运行 `(Get-Command uv).Source` 查），参数填 `run python -m ticketbot run`，起始于填程序文件夹的完整路径；
-   - 设置：勾「如果任务失败，按以下频率重新启动」，间隔 1 分钟；取消勾选「如果任务运行时间超过以下时间，停止任务」。
-7. 电源设置改成从不睡眠（设置 → 系统 → 电源）。
+   - 直接运行 `.venv` 里的 Python，开机时不依赖 uv，也不用等网络。
+   - 登录方式 S4U：不管有没有人登录 Windows 都运行，也不用存密码。
+   - 每 5 分钟触发一次，加上「已经在运行就不开新的」：程序崩溃退出后，最多 5 分钟就会自动重开。任务计划程序自带的「失败后重新启动」只管启动失败，管不了运行中途退出，所以要靠这个触发器。
+   - 不限运行时长；用电池时也照常运行。
+6. 电源设置改成插电时从不睡眠、从不休眠：
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   ```
 
-Windows 上开始运行以后，在 Mac 上运行 `./run.sh service uninstall` 卸掉 Mac 的后台服务，不然两台电脑会各推送一遍。
+日常使用（都在 PowerShell 里）：
+- 看它在不在运行：`Get-ScheduledTask LondonTicketAlerts` 的 State 是 Running。日志在程序文件夹的 `logs\ticketbot-年-月.log`。
+- 暂时停一下：`Stop-ScheduledTask LondonTicketAlerts`，程序会一起结束；但 5 分钟内触发器又会把它开起来。要一直停着，用 `Disable-ScheduledTask LondonTicketAlerts`，恢复用 `Enable-ScheduledTask LondonTicketAlerts`。
+- 更新程序：在程序文件夹里运行 `git pull`；如果 `pyproject.toml` 或 `uv.lock` 变了，再运行 `uv sync`；然后 `Stop-ScheduledTask LondonTicketAlerts`、`Start-ScheduledTask LondonTicketAlerts` 重启一次。
+
+从 Mac 远程操作：两台电脑装上 Tailscale，Windows 打开自带的 OpenSSH 服务器（防火墙只放行 Tailscale 网络里的设备），Mac 上用 `ssh` 就能连过去运行上面这些命令。有两点要注意：
+- 在 SSH 里直接启动的程序，断开连接时会被 Windows 一起结束，所以别在 SSH 里直接运行 `ticketbot run`，交给上面的计划任务。
+- 中文版 Windows 默认用 GBK 编码输出中文，在 Mac 上会显示成乱码。看日志可以用 `type`，它会原样输出文件里的 UTF-8：`ssh <电脑> "type london-theatre-ticket-alerts\logs\ticketbot-2026-12.log" | tail -n 20`。
+
+Windows 上开始运行以后，在 Mac 上运行 `./run.sh service uninstall` 卸掉 Mac 的后台服务，不然两台电脑会各推送一遍。卸载时会顺便撤销 Mac 已经预约在 ntfy 上、还没推送的提醒。

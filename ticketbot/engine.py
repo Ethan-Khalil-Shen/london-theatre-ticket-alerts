@@ -36,6 +36,34 @@ def _fingerprint(trig: Trigger, title: str, body: str) -> str:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
 
 
+def pending_bookings(state: State, now: datetime) -> list[str]:
+    """ntfy 上还没推送、还来得及撤销的预约编号。"""
+    pending = []
+    for bid, rec in state.bookings().items():
+        fire_at = parse_iso(rec.get("fire_at"))
+        if fire_at is not None and fire_at - now >= SEND_NOW_WITHIN:
+            pending.append(bid)
+    return pending
+
+
+def cancel_bookings(state: State, notifier: Notifier, now: datetime) -> tuple[int, int]:
+    """撤销 ntfy 上还没推送的预约，返回（撤销了几条，没撤销成功几条）。
+
+    卸载每天定时的版本时用：之后没人再管这些预约，换到别的电脑或一直运行的版本，同一条提醒会推送两遍。
+    撤销成功的同时去掉“已发”记录：以后在这台电脑上改用一直运行的版本，到时间会照常直接推送。
+    """
+    booked = state.bookings()
+    cancelled = failed = 0
+    for bid in pending_bookings(state, now):
+        if notifier.cancel(bid):
+            state.unmark_sent(str(booked[bid].get("key", "")))
+            del booked[bid]
+            cancelled += 1
+        else:
+            failed += 1
+    return cancelled, failed
+
+
 class PageFetcher(Protocol):
     def get(self, url: str) -> FetchResult: ...
 

@@ -8,6 +8,7 @@
 
 只有一个文件放在项目文件夹外面：~/Library/LaunchAgents/local.ticketbot.plist（2026-12-06 用户同意）。
 安装时如果已经有一个内容不同的同名文件，不覆盖；卸载时把它移到废纸篓，不直接删除。
+卸载时还会撤销已经预约在 ntfy 上、还没推送的提醒，不然换到 Windows 或一直运行的版本，同一条会推送两遍。
 """
 
 from __future__ import annotations
@@ -22,10 +23,13 @@ from datetime import time
 from pathlib import Path
 from typing import Any
 
-from .config import ConfigError, load_config
+from .config import ConfigError, load_config, load_settings
 from .daily import RETRY_AFTER, already_ran, is_due, last_slot, next_slot
+from .engine import cancel_bookings, pending_bookings
 from .lock import AlreadyRunning, SingleInstance
+from .notify import Notifier
 from .paths import CONFIG_DIR, LOCK_FILE, LOG_DIR, ROOT, STATE_FILE
+from .state import State
 from .timeutil import fmt_london, now_utc, parse_iso
 
 LABEL = "local.ticketbot"
@@ -188,6 +192,8 @@ def uninstall() -> int:
             print(f"停止后台服务失败：{_why(res)}")
             return 1
         print("后台服务已停止。")
+    if not _cancel_bookings():
+        return 1
     if PLIST_PATH.exists():
         try:
             res = subprocess.run([TRASH, str(PLIST_PATH)], capture_output=True, text=True)
@@ -200,6 +206,37 @@ def uninstall() -> int:
         print(f"配置文件已移到废纸篓：{PLIST_PATH.name}")
     print("后台服务已卸载。以后要用，再运行 ./run.sh service install。")
     return 0
+
+
+def _cancel_bookings() -> bool:
+    """撤销每天定时的版本预约在 ntfy 上、还没推送的提醒。撤销完了（或者本来就没有）返回 True。"""
+    try:
+        lock = SingleInstance(LOCK_FILE).acquire()
+    except AlreadyRunning:
+        print("抢票助手正在运行（终端里或者另一个后台任务），先停掉它，再运行一次 ./run.sh service uninstall。")
+        return False
+    try:
+        state = State(STATE_FILE)
+        now = now_utc()
+        if not pending_bookings(state, now):
+            return True
+        try:
+            settings = load_settings(CONFIG_DIR)
+        except ConfigError as e:
+            print(f"ntfy 上还有预约的提醒，但配置文件有错，没法撤销：{e}")
+            print("改好以后再运行一次 ./run.sh service uninstall。")
+            return False
+        cancelled, failed = cancel_bookings(state, Notifier(settings.ntfy_server, settings.ntfy_topic), now)
+        state.save()
+        if cancelled:
+            print(f"已撤销 ntfy 上 {cancelled} 条还没推送的预约提醒。")
+        if failed:
+            print(f"还有 {failed} 条预约没撤销成功（可能是断网），配置文件先不移走。"
+                  "稍后再运行一次 ./run.sh service uninstall。")
+            return False
+        return True
+    finally:
+        lock.release()
 
 
 def start() -> int:
