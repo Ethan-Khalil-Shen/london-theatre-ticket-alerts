@@ -1,0 +1,24 @@
+# 抢票助手的基本设置（模板）。
+# 第一次在一台电脑上用：把这个文件复制一份，改名为 settings.toml，再在下面填上 topic。
+# settings.toml 只留在本机，不放进 GitHub（.gitignore 里排除了），因为 topic 相当于密码。
+# 改完保存即可，下一次运行时生效。所有时间都按伦敦时间。
+
+[ntfy]
+# 手机装 ntfy App（iPhone、安卓都有），点「+」订阅下面这个 topic，就能收到通知。
+# topic 相当于密码：知道它的人都能看到你的通知，不要公开。
+# 这里填的要和手机上订阅的一样，通知才会推送到那部手机。
+server = "https://ntfy.sh"
+topic = ""
+
+[general]
+# 启动时推送一条「已启动」（一直运行的版本才有，可以知道它重启过）
+notify_on_start = true
+
+# 电脑休眠醒来以后，已经开始超过这么多分钟的提醒就不补发了
+late_grace_minutes = 10
+
+# 网页监控访问网站时报的身份
+user_agent = "Mozilla/5.0 (compatible; personal-ticket-watcher/0.1)"
+
+# 每天定时运行的版本几点运行（英国时间，24 小时制），例如 "21:30"。
+daily_time = "22:00"

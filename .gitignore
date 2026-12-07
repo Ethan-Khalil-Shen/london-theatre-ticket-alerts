@@ -1,0 +1,17 @@
+# 本机的设置：里面有 ntfy 的 topic（相当于密码），不放进 GitHub。
+# 新电脑上照 config/settings.example.toml 建一份。
+config/settings.toml
+
+# 程序运行时自己生成的记录和日志
+data/
+logs/
+
+# 每台电脑自己安装的 uv、Python 和库
+.tools/
+.venv/
+
+# Python 和系统自动生成的文件
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store

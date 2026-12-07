@@ -1,0 +1,90 @@
+# 网页监控：定时打开网页，满足条件就推送到手机。
+# 改完保存即可，下一次运行时生效；想马上生效，运行 ./run.sh daily。用 ./run.sh check 可以立刻试跑一遍。
+#
+# 每个监控用 [[watcher]] 开头，能写的项：
+#   id                英文代号，不能重复（必填）
+#   name              推送标题（必填）
+#   url               要打开的网页（必填）
+#   interval_minutes  多久查一次，默认 15，最少 5
+#   contains          页面上出现这段文字（不分大小写）
+#   not_contains      页面上没有这段文字
+#   max_price         页面上最低价 ≤ 这个数（英镑）
+#   price_regex       怎么从页面找价格，默认找「£数字」
+#   css               只看页面上的这一块，例如 ".price"
+#   notify_on_change  true = 页面内容一有变化就提醒
+#   message           推送正文里额外写的话
+#   priority          low / default / high / urgent，默认 high
+#   enabled           false = 暂时停用
+# 写了好几个条件时要全部满足才提醒；只在情况“变了”时推送一次。
+#
+# 能不能监控取决于网站：2026-12-03 测试时，ATG Tickets（atgtickets.com）拦截程序访问，
+# 不会去绕过；Official London Theatre、TodayTix、LW Theatres、Delfont Mackintosh、
+# Nimax 能正常打开。很多座位图是网页打开以后才加载的，普通监控看不到，
+# 选定剧目以后再针对那个网站做专门的监控。
+#
+# 示例（去掉每行开头的 # 就能用；先把 url 换成真实的演出页面）：
+#
+# [[watcher]]
+# id = "example-returns"
+# name = "某剧 12 月 20 日有回流票"
+# url = "https://www.example.com/show/2026-12-20"
+# interval_minutes = 10
+# contains = "某剧剧名"         # 先确认打开的是正常页面，防止错误页误报
+# not_contains = "Sold out"     # “售罄”字样消失时提醒
+# message = "快去看看，回流票一般很快就没了"
+#
+# [[watcher]]
+# id = "example-price"
+# name = "某剧有 £25 以下的票"
+# url = "https://www.example.com/show"
+# interval_minutes = 30
+# max_price = 25
+# css = ".price"                # 只在价格区域里找，避免把别处的 £ 当成票价
+
+
+# ======================= 正在用的监控 =======================
+# 下面几个盯的是特价季的公告页。页面上现在都有一句“还没开始”的话，这句话消失就推送一次。
+# 页面改版、网址换了的话可能漏掉，所以 特价票攻略.md 里也写了大概日期，到时候可以自己看一眼。
+
+[[watcher]]
+id = "new-year-sale-details"
+name = "New Year Sale 公布详情了"
+url = "https://officiallondontheatre.com/sale/"
+interval_minutes = 180
+contains = "New Year Sale"                  # 确认打开的是正常页面
+not_contains = "More details coming soon"   # 这句话消失，多半是参加的剧目和票价公布了
+message = "1 月 5 日 10:00 开售。先挑好想看的剧和日期，开售时直接下单。"
+tags = ["performing_arts", "moneybag"]
+
+[[watcher]]
+id = "lovetheatre-winter-sale"
+name = "LOVEtheatre 冬季特价开始了"
+url = "https://www.lovetheatre.com/special-offers/winter-sale/"
+interval_minutes = 180
+contains = "Winter Sale"
+not_contains = "will be back next year"     # 现在写着“明年再来”，这句话消失就是开始了
+message = "去年是 12 月 15 日开始、1 月底结束。和 TKTS、New Year Sale 的价格比一比再买。"
+priority = "default"
+tags = ["performing_arts", "moneybag"]
+
+[[watcher]]
+id = "london-theatre-week"
+name = "London Theatre Week 公布了"
+url = "https://www.todaytix.com/london-theatre-week"
+interval_minutes = 360
+contains = "London Theatre Week"
+not_contains = "sadly over"                 # 现在写着“2026 年的已经结束”，这句话消失就是新一届公布了
+message = "TodayTix 每年两次的特价周（冬天 2 月前后、夏天 8 月前后）。2026 年冬天那次是 £15 / £25 / £35 三档。"
+priority = "default"
+tags = ["performing_arts", "moneybag"]
+
+[[watcher]]
+id = "nt-glorious-madness"
+name = "国家剧院音乐剧 Glorious Madness 开票有消息了"
+url = "https://www.nationaltheatre.org.uk/productions/glorious-madness/"
+interval_minutes = 360
+contains = "Glorious Madness"
+not_contains = "Booking opens January 2027"  # 现在只写“1 月开票”，改成具体日期或者开始卖票时提醒
+message = "Joan Armatrading 歌曲的新音乐剧，春天在国家剧院 Dorfman 剧场演出。看好开票日期，加到 reminders.toml 里。16–25 岁可能有 £5 / £10 票，开演后 Friday Rush 也可能有 £10 票。"
+priority = "default"
+tags = ["performing_arts", "ticket"]

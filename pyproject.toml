@@ -1,0 +1,21 @@
+[project]
+name = "ticketbot"
+version = "0.1.0"
+description = "伦敦音乐剧抢票助手：特价票到点提醒、余票和价格监控，用 ntfy 推送到手机"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.28,<1",
+    "beautifulsoup4>=4.12",
+    "tzdata>=2025.2",  # Windows 没有自带时区数据，伦敦夏令时要靠它
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider"
