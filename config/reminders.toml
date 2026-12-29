@@ -1,0 +1,142 @@
+# 到点提醒：开票日、Rush、抽签、当日票。到点前几分钟推送到手机，点通知直接打开购票页。
+# 改完保存即可，下一次运行时生效（会撤销或改掉已经预约的提醒）；想马上生效，运行 ./run.sh daily。
+# 用 ./run.sh upcoming 看接下来会提醒什么。
+# 所有时间都是伦敦时间（自动处理夏令时）。
+#
+# 每条提醒用 [[reminder]] 开头，能写的项：
+#   id             英文代号，不能重复（必填）
+#   title          推送标题（必填）
+#   days           每周哪几天：["mon", "fri"]，或者 "daily"
+#   dates          或者具体日期：[2027-01-05]（days 和 dates 二选一）
+#   times          几点开始，例如 ["10:00"]（必填）
+#   lead_minutes   提前几分钟推送，可以写多个，例如 [1440, 60, 10]（1440 = 提前一天），默认 [5]
+#   message        推送正文
+#   url            点通知打开的网页
+#   priority       low / default / high / urgent，默认 high
+#   start / end    只在这段日期内提醒，例如 start = 2026-12-14
+#   exclude_dates  跳过这些日期
+#   deadline       true = times 是截止时间（抽签报名截止这类）：推送写“截止”，过了截止时间不补发
+#   enabled        false = 先不提醒（整段留着，想要了改回 true）
+#
+# 规则是 2026-12-03 查的，剧院随时会改；详细说明和出处见 特价票攻略.md。
+
+
+# ======================= 开票日、特价季 =======================
+
+[[reminder]]
+id = "new-year-sale-2027"
+title = "New Year Sale 开售（伦敦剧院官方新年特价）"
+dates = [2027-01-05]
+times = ["10:00"]
+lead_minutes = [1440, 60, 10]
+url = "https://officiallondontheatre.com/sale/"
+message = "去年那次有 54 部剧，分 £10 / £20 / £30 / £40 / £50 / £60 六档，不收手续费，周六场很少。今年第一次也能去莱斯特广场的售票亭现场买。先挑好剧和日期，10 点前打开页面等着。"
+priority = "high"
+tags = ["performing_arts", "moneybag"]
+
+
+# ======================= 每天、每周固定的 Rush =======================
+
+[[reminder]]
+id = "todaytix-rush"
+title = "TodayTix Rush 10:00 放票"
+days = "daily"
+times = ["10:00"]
+lead_minutes = [5]
+url = "https://www.todaytix.com/london/category/rush-tickets"
+message = "当天演出的特价票：Book of Mormon £25，Wicked £29.50，SIX、Hadestown、Moulin Rouge!、RENT、One Day、Sinatra 等 £30。只能在 TodayTix App 里买，先到先得，每人 1–2 张，不能退换。要先在想看的剧页面点 Unlock（可以选不分享），解锁后一直有效，直到买了这部剧的 Rush。大多 10 点放，以剧目页为准。没抢到就过几分钟再刷，别人没付款的票会放回来。"
+priority = "default"
+tags = ["performing_arts", "zap"]
+
+[[reminder]]
+id = "nt-friday-rush"
+title = "国家剧院 Friday Rush：£10 票 13:00 开抢"
+days = ["fri"]
+times = ["13:00"]
+lead_minutes = [20]
+url = "https://www.nationaltheatre.org.uk/fridayrush/"
+message = "下周演出的 £10 票，任何年龄都能买，每部戏最多 2 张，只买 Rush 票不收 £4 手续费。12:45 到 13:00 之间页面出现购票链接，13:00 时在页面上等着的人随机排队，所以 12:45 就打开。"
+exclude_dates = [2026-12-25]  # 圣诞节不放票；12 月 28 日到 1 月 2 日的票在 12 月 18 日放
+priority = "default"
+tags = ["performing_arts", "zap"]
+enabled = false  # 国家剧院春天之前没有音乐剧。想看话剧，或者 Glorious Madness 开演以后，改成 true
+
+
+# ============= 各剧的抽签（每周一次，免费报名，中了才付钱） =============
+# 截止前报名就行，早报晚报机会一样。中签通知来得突然、付款时间短，
+# 记得打开 TodayTix App 的通知，也留意邮箱（包括垃圾邮件）。
+# 除了 Hamilton，其余默认先不提醒：想看哪部，就把那一段的 enabled 改成 true。
+
+[[reminder]]
+id = "hamilton-lottery"
+title = "Hamilton £10 抽签报名"
+days = ["thu"]
+times = ["13:00"]
+deadline = true
+lead_minutes = [240]
+url = "https://hamiltonmusical.com/london/lottery/"
+message = "每周五 00:01 开放、周四 13:00 截止，抽下周任意一场，中了可以买 1 或 2 张 £10 的票。在 TodayTix App 或 Hamilton 官方 App 报名。"
+tags = ["performing_arts", "game_die"]
+
+[[reminder]]
+id = "cabaret-lottery"
+title = "Cabaret £30 抽签报名"
+days = ["wed"]
+times = ["13:00"]
+deadline = true
+lead_minutes = [240]
+url = "https://www.todaytix.com/london/shows/23939-cabaret"
+message = "每周一 00:01 开放、周三 13:00 截止，抽下周的场次，中了每场最多买 2 张 £30（平时最便宜约 £38）。周三 13:00–17:00 开奖，中签后 30 分钟内要在 TodayTix App 里付款，过时就给别人。"
+tags = ["performing_arts", "game_die"]
+enabled = false
+
+[[reminder]]
+id = "oliver-lottery"
+title = "Oliver! £30 抽签报名"
+days = ["thu"]
+times = ["10:00"]
+deadline = true
+lead_minutes = [1440]
+url = "https://www.delfontmackintosh.co.uk/whats-on/oliver/ticket-lottery"
+message = "在官网填表报名，周四 10:00 截止，抽下周的场次。周四 13:00 起通知中签，24 小时内付款，先付先选。"
+tags = ["performing_arts", "game_die"]
+enabled = false
+
+[[reminder]]
+id = "harry-potter-friday-forty"
+title = "Harry Potter（话剧）£40 抽签报名"
+days = ["fri"]
+times = ["13:00"]
+deadline = true
+lead_minutes = [240]
+url = "https://uk.harrypottertheplay.com/friday-forty/"
+message = "每周五 00:01 到 13:00 在 TodayTix App 报名，抽下周的场次，每场放 40 张 £40 的好位置，当天 13:00–17:00 通知中签。"
+tags = ["performing_arts", "game_die"]
+enabled = false  # 这是话剧，不是音乐剧，想看再打开
+
+
+# ============= 各剧固定时间放的特价票（先到先得） =============
+# 默认先不提醒，想看哪部就把 enabled 改成 true。
+
+[[reminder]]
+id = "lion-king-magical-mondays"
+title = "Lion King £29.50：12:00 放本周的票"
+days = ["mon"]
+times = ["12:00"]
+lead_minutes = [10]
+url = "https://www.disneytickets.co.uk/dayseats"
+message = "每周一中午放当周演出的 £29.50 票，数量有限，先到先得，每人每场最多 2 张，不能退。要先注册好 MyDisney 账户；12 点进排队，排到后要在 5 分钟内付完款。"
+exclude_dates = [2026-12-21, 2026-12-28]  # 官网写了圣诞这两周不放
+tags = ["performing_arts", "zap"]
+enabled = false
+
+[[reminder]]
+id = "wicked-front-row"
+title = "Wicked 第一排 £29.50：10:00 放下周的票"
+days = ["wed"]
+times = ["10:00"]
+lead_minutes = [15]
+url = "https://www.wickedthemusical.co.uk/wicked-front-row"
+message = "每周三 10 点放下周所有场次的第一排（每场 24 个座位），£29.50，不收手续费，只能网上买，座位自动分配。人多时 10 点前就开始排队，提前打开页面。"
+tags = ["performing_arts", "zap"]
+enabled = false
