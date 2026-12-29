@@ -8,7 +8,7 @@
   <img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-orange">
 </p>
 
-> [TODO: add screenshot] — an example ntfy notification on a phone.
+> Screenshots coming soon — an example ntfy notification on a phone.
 
 London Theatre Ticket Alerts reminds you when it is time to go for discount tickets (lotteries, Rush, day seats, on-sale days), watches web pages for availability and prices, and pushes notifications to your phone with [ntfy](https://ntfy.sh). **Payment is always done by you.**
 
